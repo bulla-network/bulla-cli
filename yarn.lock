@@ -115,7 +115,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@bulla/cli@workspace:."
   dependencies:
-    "@bulla/registry": "npm:^1.2.0"
+    "@bulla/registry": "npm:^2.0.0"
     "@effect/cli": "npm:^0.73.2"
     "@effect/cluster": "npm:^0.56.4"
     "@effect/experimental": "npm:^0.58.0"
@@ -145,10 +145,10 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@bulla/registry@npm:^1.2.0":
-  version: 1.2.0
-  resolution: "@bulla/registry@npm:1.2.0"
-  checksum: 14de828ce482d23808979a64b0e7189786be15b7c35bfda49d0588d0c1e952b2ab5e62765cfec00139167130907ee2dd9cbce62678cb87e641bb4ff4278df063
+"@bulla/registry@npm:^2.0.0":
+  version: 2.0.0
+  resolution: "@bulla/registry@npm:2.0.0"
+  checksum: 750e11384c882fbebad8cc8eba4b29c2c13821dae1844449d54fbc2a0a0342d9fbef811ed1b1dd93adc408ff32de09564e8dd5959c7daefb57c35afa986364fe
   languageName: node
   linkType: hard
 
