@@ -1,3 +1,10 @@
+## [0.0.20](https://github.com/bulla-network/bulla-cli/compare/v0.0.19...v0.0.20) (2026-11-30)
+
+
+### Bug Fixes
+
+* **deps:** @bulla/registry 2.0.0 ([dcd028b](https://github.com/bulla-network/bulla-cli/commit/dcd028b45d241c90e3dccf4be34d5e90a448131a))
+
 ## [0.0.19](https://github.com/bulla-network/bulla-cli/compare/v0.0.18...v0.0.19) (2026-11-25)
 
 
