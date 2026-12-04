@@ -8,9 +8,26 @@ import type {
     UnderwriteResponse,
     VerifyMessageResponse,
 } from '../../domain/types/backend.js';
+import { BackendHttpError } from '../../domain/errors.js';
 
 const AUTH_BASE_URL = process.env.BULLA_AUTH_URL ?? 'https://apiauth.bulla.network';
 const UNDERWRITER_BASE_URL = process.env.BULLA_UW_URL ?? 'https://apiuw.bulla.network';
+
+/** The backend's reason for an error: its JSON body's `message` or `error`, or the body as text. */
+const errorDetail = (body: string): string => {
+    try {
+        const parsed = JSON.parse(body) as unknown;
+        if (typeof parsed === 'string') return parsed;
+        if (parsed && typeof parsed === 'object') {
+            const { message, error } = parsed as { message?: unknown; error?: unknown };
+            if (typeof message === 'string') return message;
+            if (typeof error === 'string') return error;
+        }
+    } catch {
+        // Not JSON: the body is the reason.
+    }
+    return body.trim();
+};
 
 const fetchJson = <T>(url: string, init?: RequestInit): Effect.Effect<T, Error> =>
     Effect.tryPromise({
@@ -18,16 +35,33 @@ const fetchJson = <T>(url: string, init?: RequestInit): Effect.Effect<T, Error> 
             const res = await fetch(url, init);
             if (!res.ok) {
                 const body = await res.text().catch(() => '');
-                throw new Error(`HTTP ${res.status} from ${url}: ${body}`);
+                const detail = errorDetail(body);
+                throw new BackendHttpError({
+                    status: res.status,
+                    url,
+                    detail,
+                    message: `HTTP ${res.status} from ${url}: ${detail}`,
+                });
             }
             return (await res.json()) as T;
         },
         catch: (err) => (err instanceof Error ? err : new Error(String(err))),
     });
 
+/** Query string naming the network of a private-data request, so a contract's session counts on it. */
+const privateDataParams = (chainId: number, isSafe?: boolean): URLSearchParams => {
+    const params = new URLSearchParams({ chain_id: String(chainId) });
+    if (isSafe) params.set('account_type', 'gnosis');
+    return params;
+};
+
 export const BackendClientLive = Layer.succeed(BackendClientService, {
-    getMessage: (wallet: string) =>
-        fetchJson<GetMessageResponse>(`${AUTH_BASE_URL}/message/${wallet}`),
+    getMessage: (wallet: string, chainId?: number) =>
+        fetchJson<GetMessageResponse>(
+            chainId === undefined
+                ? `${AUTH_BASE_URL}/message/${wallet}`
+                : `${AUTH_BASE_URL}/message/${wallet}?${new URLSearchParams({ chain_id: String(chainId) })}`,
+        ),
 
     verifyMessage: (wallet: string, signature: string) =>
         fetchJson<VerifyMessageResponse>(`${AUTH_BASE_URL}/verify/${wallet}`, {
@@ -37,8 +71,8 @@ export const BackendClientLive = Layer.succeed(BackendClientService, {
         }),
 
     underwrite: (authToken: string, wallet: string, chainId: number, poolAddress: string, body: UnderwriteRequest, isSafe?: boolean) => {
-        const params = new URLSearchParams({ isV2: 'true' });
-        if (isSafe) params.set('account_type', 'gnosis');
+        const params = privateDataParams(chainId, isSafe);
+        params.set('isV2', 'true');
         return fetchJson<UnderwriteResponse>(
             `${UNDERWRITER_BASE_URL}/underwrite/${wallet}/chain/${chainId}/pool/${poolAddress}?${params}`,
             {
@@ -53,9 +87,9 @@ export const BackendClientLive = Layer.succeed(BackendClientService, {
     },
 
     tapCredit: (authToken: string, wallet: string, chainId: number, poolAddress: string, body: TapCreditRequest, isSafe?: boolean) => {
-        const params = isSafe ? '?account_type=gnosis' : '';
+        const params = privateDataParams(chainId, isSafe);
         return fetchJson<TapCreditResponse>(
-            `${UNDERWRITER_BASE_URL}/tapCredit/batch/${wallet}/chain/${chainId}/pool/${poolAddress}${params}`,
+            `${UNDERWRITER_BASE_URL}/tapCredit/batch/${wallet}/chain/${chainId}/pool/${poolAddress}?${params}`,
             {
                 method: 'POST',
                 headers: {

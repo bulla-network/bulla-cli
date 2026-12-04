@@ -71,3 +71,12 @@ export class ChainMismatchError extends Data.TaggedError('ChainMismatchError')<{
     readonly rpcChainId: number;
     readonly message: string;
 }> {}
+
+/** A Bulla backend request answered with an HTTP error status. */
+export class BackendHttpError extends Data.TaggedError('BackendHttpError')<{
+    readonly status: number;
+    readonly url: string;
+    /** The backend's reason, from its body's `message` or `error` field, or the body itself. */
+    readonly detail: string;
+    readonly message: string;
+}> {}

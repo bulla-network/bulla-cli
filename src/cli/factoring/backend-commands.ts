@@ -1,17 +1,28 @@
 import { Command } from '@effect/cli';
 import { readFileSync } from 'node:fs';
-import { Console, Effect, Option } from 'effect';
+import { Console, Effect, Either, Option } from 'effect';
 import { privateKeyToAccount } from 'viem/accounts';
 import { BackendClientService } from '../../application/ports/backend-client-port.js';
+import { BackendHttpError } from '../../domain/errors.js';
 import type { TapCreditRequestItem } from '../../domain/types/backend.js';
 import type { Hex } from '../../domain/types/eth.js';
+import { validateAddress } from '../../domain/validation/eth.js';
 import { BackendClientLive } from '../../infrastructure/http/backend-client.js';
 import type { OutputFormat } from '../formatters/index.js';
 import { formatViewResult } from '../formatters/view.js';
 import { chainOption, formatOption } from '../options/common.js';
 import { getChainId } from '../options/common.js';
-import { authTokenOption, claimIdsOption, poolAddressOption, requestsFileOption, safeAddressOption } from '../options/factoring-options.js';
-import { privateKeyOption } from '../options/pay-options.js';
+import {
+    authPrivateKeyOption,
+    authTokenOption,
+    claimIdsOption,
+    poolAddressOption,
+    requestsFileOption,
+    safeAddressOption,
+    signatureFileOption,
+    signatureOption,
+    walletOption,
+} from '../options/factoring-options.js';
 
 // ============================================================================
 // HELPERS
@@ -35,33 +46,135 @@ const extractWalletFromJwt = (token: string): string => {
 // AUTHENTICATE
 // ============================================================================
 
+/** Turn a backend error during sign-in into a message that says what happened and what to do. */
+const explainSignInError =
+    (step: 'message' | 'verify') =>
+    (err: Error): Error => {
+        if (!(err instanceof BackendHttpError)) return err;
+        const reason = `(HTTP ${err.status}): ${err.detail || 'no reason given'}`;
+        if (step === 'message') {
+            return new Error(`Could not get the sign-in message ${reason}`);
+        }
+        if (err.status === 503) {
+            return new Error(
+                `Sign-in not completed ${reason}. The network's node didn't answer; the sign-in message is still usable, so run the same command again to retry.`,
+            );
+        }
+        return new Error(`Sign-in refused ${reason}`);
+    };
+
+const usageError = (message: string) => Effect.fail(new Error(message));
+
+/** Sign in with a private key: the CLI signs the message itself, naming no network (SIGNIN-12). */
+const authenticateWithPrivateKey = (privateKey: string) =>
+    Effect.gen(function* () {
+        const account = privateKeyToAccount(privateKey as Hex);
+        const wallet = account.address;
+        const client = yield* BackendClientService;
+
+        const { message } = yield* client.getMessage(wallet).pipe(Effect.mapError(explainSignInError('message')));
+
+        const signature = yield* Effect.tryPromise({
+            try: () => account.signMessage({ message }),
+            catch: (err) => new Error(`Failed to sign message: ${err instanceof Error ? err.message : String(err)}`),
+        });
+
+        const { message: token } = yield* client
+            .verifyMessage(wallet, signature)
+            .pipe(Effect.mapError(explainSignInError('verify')));
+        yield* Console.log(token);
+    });
+
+/** Print the sign-in message for a wallet on a network, for whatever signs for the wallet (SIGNIN-24). */
+const printSignInMessage = (wallet: string, chainId: number) =>
+    Effect.gen(function* () {
+        const client = yield* BackendClientService;
+        const { message } = yield* client
+            .getMessage(wallet, chainId)
+            .pipe(Effect.mapError(explainSignInError('message')));
+        yield* Console.log(message);
+    });
+
+/** Sign in with a signature made elsewhere, sent exactly as given, and print the session token (SIGNIN-24). */
+const signInWithSignature = (wallet: string, signature: string) =>
+    Effect.gen(function* () {
+        const client = yield* BackendClientService;
+        const { message: token, chainId } = yield* client
+            .verifyMessage(wallet, signature)
+            .pipe(Effect.mapError(explainSignInError('verify')));
+        yield* Console.log(token);
+        if (typeof chainId === 'number') {
+            // stdout carries only the token; this note is for the person running it.
+            yield* Console.error(
+                `The wallet's contract signed in: this session counts only on chain ${chainId}. Pass --chain ${chainId} to the other factoring commands.`,
+            );
+        }
+    });
+
 const authenticateCommand = Command.make(
     'authenticate',
     {
-        privateKey: privateKeyOption,
+        privateKey: authPrivateKeyOption,
+        wallet: walletOption,
+        chain: chainOption,
+        signature: signatureOption,
+        signatureFile: signatureFileOption,
     },
-    ({ privateKey }) =>
+    ({ privateKey, wallet, chain, signature, signatureFile }) =>
         Effect.gen(function* () {
-            const account = privateKeyToAccount(privateKey as Hex);
-            const wallet = account.address;
+            if (Option.isSome(privateKey)) {
+                if (Option.isSome(wallet) || Option.isSome(chain) || Option.isSome(signature) || Option.isSome(signatureFile)) {
+                    return yield* usageError(
+                        '--private-key signs in on its own, naming no network: drop --wallet, --chain, --signature and --signature-file',
+                    );
+                }
+                return yield* authenticateWithPrivateKey(privateKey.value);
+            }
 
-            const client = yield* BackendClientService;
+            if (Option.isNone(wallet)) {
+                return yield* usageError(
+                    'Pass --private-key, or --wallet with --chain to print the sign-in message, then --wallet with --signature to sign in',
+                );
+            }
+            const walletAddress = wallet.value;
+            if (Either.isLeft(validateAddress(walletAddress))) {
+                return yield* usageError(`Invalid wallet address: ${walletAddress}`);
+            }
+            if (Option.isSome(signature) && Option.isSome(signatureFile)) {
+                return yield* usageError('Pass either --signature or --signature-file, not both');
+            }
+            // A network named on the signature step must still be one Bulla supports; the message already names it.
+            if (Option.isSome(chain)) {
+                yield* getChainId(chain, undefined);
+            }
 
-            // Step 1: Get SIWE challenge message
-            const { message } = yield* client.getMessage(wallet);
+            if (Option.isSome(signatureFile)) {
+                const fromFile = yield* Effect.try({
+                    try: () => readFileSync(signatureFile.value, 'utf-8').trim(),
+                    catch: (err) =>
+                        new Error(`Failed to read signature file: ${err instanceof Error ? err.message : String(err)}`),
+                });
+                return yield* signInWithSignature(walletAddress, fromFile);
+            }
+            if (Option.isSome(signature)) {
+                return yield* signInWithSignature(walletAddress, signature.value);
+            }
 
-            // Step 2: Sign the message
-            const signature = yield* Effect.tryPromise({
-                try: () => account.signMessage({ message }),
-                catch: (err) => new Error(`Failed to sign message: ${err instanceof Error ? err.message : String(err)}`),
-            });
-
-            // Step 3: Verify and get JWT
-            const { message: token } = yield* client.verifyMessage(wallet, signature);
-
-            yield* Console.log(token);
+            if (Option.isNone(chain)) {
+                return yield* usageError(
+                    '--chain is required to print the sign-in message: a contract account signs in on that network only',
+                );
+            }
+            return yield* printSignInMessage(walletAddress, chain.value);
         }).pipe(Effect.provide(BackendClientLive)),
-).pipe(Command.withDescription('Authenticate with the Bulla backend and obtain a JWT token'));
+).pipe(
+    Command.withDescription(
+        'Sign in to the Bulla backend and print a session token. With --private-key the CLI signs. ' +
+            'Without one, run it with --wallet and --chain to print the sign-in message, sign that message elsewhere ' +
+            '(a contract account included, EIP-1271), then run it with --wallet and --signature (or --signature-file) to print the token. ' +
+            "A contract account's token counts only on that chain: pass the same --chain to the other factoring commands.",
+    ),
+);
 
 // ============================================================================
 // UNDERWRITE

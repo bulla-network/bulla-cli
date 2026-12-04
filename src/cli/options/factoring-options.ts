@@ -41,7 +41,9 @@ export const periodsPerYearOption = Options.integer('periods-per-year').pipe(
 );
 
 export const authTokenOption = Options.text('auth-token').pipe(
-    Options.withDescription('JWT authentication token from the authenticate command'),
+    Options.withDescription(
+        "Session token from the authenticate command. A contract account's token counts only on the chain it signed in on",
+    ),
 );
 
 export const claimIdsOption = Options.text('claim-ids').pipe(
@@ -54,5 +56,34 @@ export const requestsFileOption = Options.text('requests-file').pipe(
 
 export const safeAddressOption = Options.text('safe-address').pipe(
     Options.withDescription('Safe multisig address to act on behalf of (JWT signer must be a signer of the safe)'),
+    Options.optional,
+);
+
+export const authPrivateKeyOption = Options.text('private-key').pipe(
+    Options.withDescription(
+        'Private key of the wallet to sign in (hex, 0x-prefixed). The CLI signs the sign-in message itself, naming no network. Omit it to sign in with --wallet and --chain, then --signature',
+    ),
+    Options.optional,
+);
+
+export const walletOption = Options.text('wallet').pipe(
+    Options.withAlias('w'),
+    Options.withDescription(
+        'Wallet address to sign in without a private key (a contract account included): with --chain it prints the sign-in message; with --signature it signs in',
+    ),
+    Options.optional,
+);
+
+export const signatureOption = Options.text('signature').pipe(
+    Options.withDescription(
+        "The wallet's signature of the sign-in message, made elsewhere. Sent exactly as given, whatever its length",
+    ),
+    Options.optional,
+);
+
+export const signatureFileOption = Options.text('signature-file').pipe(
+    Options.withDescription(
+        'Path to a file holding the signature instead of --signature, for signatures too long for the command line. Surrounding whitespace is ignored',
+    ),
     Options.optional,
 );

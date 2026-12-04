@@ -13,13 +13,16 @@ import type {
  * Covers authentication, underwriting, and tap-credit flows.
  */
 export interface BackendClientService {
-    /** GET /message/{wallet} — fetch SIWE challenge message. */
-    readonly getMessage: (wallet: string) => Effect.Effect<GetMessageResponse, Error>;
+    /**
+     * GET /message/{wallet}?chain_id={chainId} — fetch the sign-in message. With a chain ID the message
+     * names that network (a contract account's signature is checked there); without one it names none.
+     */
+    readonly getMessage: (wallet: string, chainId?: number) => Effect.Effect<GetMessageResponse, Error>;
 
-    /** POST /verify/{wallet} — submit signed message and receive JWT. */
+    /** POST /verify/{wallet} — submit the signature, exactly as given, and receive a session token. */
     readonly verifyMessage: (wallet: string, signature: string) => Effect.Effect<VerifyMessageResponse, Error>;
 
-    /** POST /underwrite/{wallet}/chain/{chainId}/pool/{poolAddress} — underwrite claims. */
+    /** POST /underwrite/{wallet}/chain/{chainId}/pool/{poolAddress}?chain_id={chainId} — underwrite claims. */
     readonly underwrite: (
         authToken: string,
         wallet: string,
@@ -29,7 +32,7 @@ export interface BackendClientService {
         isSafe?: boolean,
     ) => Effect.Effect<UnderwriteResponse, Error>;
 
-    /** POST /tapCredit/batch/{wallet}/chain/{chainId}/pool/{poolAddress} — batch tap-credit. */
+    /** POST /tapCredit/batch/{wallet}/chain/{chainId}/pool/{poolAddress}?chain_id={chainId} — batch tap-credit. */
     readonly tapCredit: (
         authToken: string,
         wallet: string,
