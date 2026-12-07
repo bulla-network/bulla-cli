@@ -80,6 +80,32 @@ bulla pay execute \
   --rpc-url https://base-rpc.example.com
 ```
 
+### Factoring — sign in to the Bulla backend
+
+`bulla factoring underwrite` and `bulla factoring tap-credit` need a session token from `bulla factoring authenticate`, passed as `--auth-token`.
+
+With a private key, the CLI signs Bulla's sign-in message itself and prints the token, good on every network:
+
+```bash
+bulla factoring authenticate --private-key 0xYourPrivateKey
+```
+
+Without a private key — for a contract account (a smart wallet, a Safe, a post-quantum wallet; EIP-1271), or a key held elsewhere — sign in in two steps. First print the sign-in message for the wallet on a network:
+
+```bash
+bulla factoring authenticate --wallet 0xYourWallet --chain 8453 > message.txt
+```
+
+Sign that message with whatever signs for the wallet, then send the signature, exactly as it came, to get the token:
+
+```bash
+bulla factoring authenticate --wallet 0xYourWallet --chain 8453 --signature 0xTheSignature
+# or, for signatures too long for the command line:
+bulla factoring authenticate --wallet 0xYourWallet --chain 8453 --signature-file signature.txt
+```
+
+When the wallet's contract signed in, the token counts only on that network: pass the same `--chain` to the other `factoring` commands. If the backend answers `Signature could not be checked` (HTTP 503), the message is still usable: run the same command again.
+
 ### Help
 
 ```bash

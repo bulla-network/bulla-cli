@@ -7,7 +7,13 @@ export interface GetMessageResponse {
 }
 
 export interface VerifyMessageResponse {
+    /** The session token. */
     readonly message: string;
+    /**
+     * The network the session counts on, when the wallet's contract signed in (EIP-1271), or null when
+     * the signature recovered to the wallet and the session counts on every network.
+     */
+    readonly chainId?: number | null;
 }
 
 // ============================================================================
