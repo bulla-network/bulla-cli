@@ -1,3 +1,10 @@
+## [0.0.21](https://github.com/bulla-network/bulla-cli/compare/v0.0.20...v0.0.21) (2026-12-07)
+
+
+### Features
+
+* authenticate with a signature made elsewhere (SIGNIN-24, DEV-3215) ([010ad5a](https://github.com/bulla-network/bulla-cli/commit/010ad5a47280e80934b8ee8c6a4125d66dea64bc))
+
 ## [0.0.20](https://github.com/bulla-network/bulla-cli/compare/v0.0.19...v0.0.20) (2026-11-30)
 
 
