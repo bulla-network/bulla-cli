@@ -21,6 +21,11 @@ export const formatTransactionAsHuman = (tx: UnsignedTransaction, chainId: Chain
 
 export const formatResultAsHuman = (result: TransactionResult): string => {
     const chainName = CHAIN_NAMES[result.chainId as ChainId] ?? `Chain ${result.chainId}`;
-    const lines = ['--- Transaction Sent ---', `  Chain:  ${chainName} (${result.chainId})`, `  TxHash: ${result.txHash}`];
+    const lines = [
+        '--- Transaction Sent ---',
+        `  Chain:  ${chainName} (${result.chainId})`,
+        `  TxHash: ${result.txHash}`,
+        `  Block:  ${result.blockNumber}`,
+    ];
     return lines.join('\n');
 };
